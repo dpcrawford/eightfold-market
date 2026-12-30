@@ -2,9 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1d4449">
 <title>The Eightfold Market</title>
+<meta name="description" content="A deck-building dice puzzle for two. Place six dice, crowd the stalls and buy Kings and Queens before the market runs out. Play the computer or a friend. Free, no sign-up.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Eightfold Market">
+<meta property="og:description" content="A deck-building dice puzzle for two. Place six dice, crowd the stalls and buy Kings and Queens before the market runs out. Play the computer or a friend. Free, no sign-up.">
+<meta property="og:url" content="https://dpcrawford.github.io/eightfold-market/">
+<meta property="og:image" content="https://dpcrawford.github.io/eightfold-market/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Eightfold Market being played">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+// zoomed: two fingers can move the page on the play area once it is zoomed in. The last part makes this installable from a website.
+(() => {
+  const v = window.visualViewport, root = document.documentElement
+  v?.addEventListener('resize', () => root.classList.toggle('zoomed', v.scale > 1.01))
+  // a box that opens on its main button still shows its top first
+  addEventListener('focusin', e => { const box = e.target.autofocus && e.target.closest('dialog'); if (box && !box.contains(e.relatedTarget)) requestAnimationFrame(() => { box.scrollTop = 0 }) })
+  if (!/^https?:/.test(location.protocol)) return
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-192.png']]) document.head.append(Object.assign(document.createElement('link'), { rel, href }))
+  if (isSecureContext) navigator.serviceWorker?.register('sw.js').catch(() => {})
+})()
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='5' fill='%232f5d8c'/%3E%3Cpath d='M2 7a5 5 0 0 1 5-5h9v14H2zM16 16h14v9a5 5 0 0 1-5 5h-9z' fill='%23f3e4bd'/%3E%3Ccircle cx='16' cy='16' r='9.500' fill='%23f0b93c' stroke='%231d3b40' stroke-width='1.600'/%3E%3Cpath d='M16 10.500a2.600 2.600 0 1 0 0 5.200 2.900 2.900 0 1 0 0 5.800 2.900 2.900 0 1 0 0-5.800 2.600 2.600 0 1 0 0-5.200z' fill='none' stroke='%231d3b40' stroke-width='2'/%3E%3C/svg%3E">
 <!--
 The Eightfold Market: place your dice, outnumber your rival, buy the best cards. One file, works offline.
@@ -39,7 +61,7 @@ SOFTWARE.
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body{background:#2a1a12}
 [hidden]{display:none!important}
-#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;transition:opacity .5s}.ready #stage{opacity:1}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:pinch-zoom;outline:none;opacity:0;transition:opacity .5s}.ready #stage{opacity:1}
 #stage:focus-visible{box-shadow:inset 0 0 0 3px var(--card)}
 button{font:inherit;font-weight:650;color:inherit;background:none;border:0;border-radius:12px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.4;cursor:default}
@@ -65,7 +87,7 @@ fieldset small{font-weight:500;font-size:13px;color:var(--soft)}fieldset input:c
 .check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:20px;height:20px;accent-color:var(--ink);flex:none}.slide{display:flex;gap:14px;align-items:center;min-height:44px}.slide input{flex:1;accent-color:var(--ink);min-width:0}
 details{margin-top:4px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650}pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,monospace;user-select:text;-webkit-user-select:text}#credit{margin:18px 0 6px}
 
-#stage{position:fixed;inset:0;touch-action:none}#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#stage{position:fixed;inset:0;touch-action:pinch-zoom}#stage canvas{display:block;width:100%;height:100%;touch-action:pinch-zoom}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}#labels>*{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap}
 #labels button{pointer-events:auto}
 #labels .price{min-height:32px;padding:2px 12px;border-radius:16px;font-size:16px;font-weight:700;background:var(--card);color:var(--soft);opacity:1}
@@ -107,6 +129,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 @media(max-width:899px),(max-height:520px){#labels .price i{width:19px;height:19px;font-size:12px}#labels .price{gap:3px;padding-right:7px}#labels .reg{font-size:11px;min-height:18px;padding:1px 2px;gap:1px;line-height:1.25}#labels .price u{font-size:11px;padding:0 3px}}
 h1 span{white-space:nowrap}h1 em{font-style:normal}@media(max-width:520px){h1 em{display:none}h1{font-size:16px}header .text{padding:0 5px;font-size:14px}header button{min-width:38px}}
 @media(max-width:899px),(max-height:520px){#labels .price.up:not(.can){color:#c02a17}}
+
+html{touch-action:manipulation}
 </style>
 </head>
 <body class="ready">
@@ -131,7 +155,7 @@ h1 span{white-space:nowrap}h1 em{font-style:normal}@media(max-width:520px){h1 em
     <fieldset class="tabs" id="fLevel"><legend>How good</legend><label><input type="radio" name="level" value="easy" checked><span>Easy<small>Shops on impulse</small></span></label><label><input type="radio" name="level" value="normal"><span>Medium<small>Plans each turn</small></span></label><label><input type="radio" name="level" value="hard"><span>Hard<small>Thinks ahead</small></span></label></fieldset>
     <fieldset class="tabs" id="fFirst"><legend>Who goes first</legend><label><input type="radio" name="first" value="roll" checked><span>Roll for it</span></label><label><input type="radio" name="first" value="me"><span>Me</span></label><label><input type="radio" name="first" value="them"><span>Computer</span></label></fieldset>
     <p id="warn" class="soft" hidden>This replaces the game you are playing.</p>
-    <button class="main" id="bStart">Start</button>
+    <button class="main" id="bStart" autofocus>Start</button>
     <button type="button" id="bLearn">Learn as you play</button>
   </form>
 </dialog>
@@ -145,7 +169,7 @@ h1 span{white-space:nowrap}h1 em{font-style:normal}@media(max-width:520px){h1 em
 </dialog>
 <dialog id="dEnd" aria-labelledby="dEndT">
   <div class="top"><h2 id="dEndT"></h2><button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <div id="endB"></div><div class="pair"><button id="bAgain" class="main">Play again</button><button id="bChange">Change game</button><button id="bCopy">Copy game record</button></div><textarea id="rec" hidden readonly aria-label="Game record"></textarea>
+  <div id="endB"></div><div class="pair"><button id="bAgain" class="main" autofocus>Play again</button><button id="bChange">Change game</button><button id="bCopy">Copy game record</button></div><textarea id="rec" hidden readonly aria-label="Game record"></textarea>
 </dialog>
 <dialog id="dRules" aria-labelledby="dRulesT">
   <div class="top"><h2 id="dRulesT">How to play</h2><button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
