@@ -154,6 +154,7 @@ html{touch-action:manipulation}
     <fieldset class="tabs"><legend>Play against</legend><label><input type="radio" name="kind" value="cpu" checked><span>Computer</span></label><label><input type="radio" name="kind" value="two"><span>A friend<small>Pass one device</small></span></label></fieldset>
     <fieldset class="tabs" id="fLevel"><legend>How good</legend><label><input type="radio" name="level" value="easy" checked><span>Easy<small>Shops on impulse</small></span></label><label><input type="radio" name="level" value="normal"><span>Medium<small>Plans each turn</small></span></label><label><input type="radio" name="level" value="hard"><span>Hard<small>Thinks ahead</small></span></label></fieldset>
     <fieldset class="tabs" id="fFirst"><legend>Who goes first</legend><label><input type="radio" name="first" value="roll" checked><span>Roll for it</span></label><label><input type="radio" name="first" value="me"><span>Me</span></label><label><input type="radio" name="first" value="them"><span>Computer</span></label></fieldset>
+    <fieldset class="tabs"><legend>How long</legend><label><input type="radio" name="len" value="full" checked><span>Full game<small>About 10 turns each</small></span></label><label><input type="radio" name="len" value="short"><span>Short game<small>About 6 turns each</small></span></label></fieldset>
     <p id="warn" class="soft" hidden>This replaces the game you are playing.</p>
     <button class="main" id="bStart" autofocus>Start</button>
     <button type="button" id="bLearn">Learn as you play</button>
@@ -277,10 +278,12 @@ const Eightfold = (() => {
   const owned = P => [...P.deck, ...P.hand, ...P.disc], total = P => owned(P).reduce((n, c) => n + points(c), 0);
 
   // at: a square, -1 waiting to be placed, -2 set aside, -3 not rolled yet. Dice stay on the board until their owner's next turn
-  function newGame(seed) {
+  const SHORT = 10;
+  function newGame(seed, short) {
     const S = { v: 1, rng: seed | 0, turn: 0, phase: 'place', sup: [], mk: [], box: [], pl: [], g: 0, bought: 0, last: false };
     const st = s => [1, 2, 3, 4, 5, 6].map(r => r * 4 + s);
     S.box = [...st(1), ...st(2)]; for (let c = 0; c < 52; c++) if (!isStarter(c)) S.sup.push(c); shuffle(S, S.sup);
+    if (short) S.box.push(...S.sup.splice(0, SHORT));   // a short game: these cards never come up, and both players can see which
     S.mk = [0, 0, 0, 0].map(() => S.sup.pop());
     for (const s of [0, 3]) S.pl.push({ deck: shuffle(S, st(s)), hand: [], disc: [], dice: Array.from({ length: 6 }, (_, i) => ({ v: i + 1, at: -3 })) });
     begin(S); return S;
@@ -780,7 +783,7 @@ const label = c => T.NAME(E.rank(c)) + G_[E.suit(c)] + '\uFE0E', red = c => 'DH'
 const esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let T, G = null, undo = [], die = null, busy = false, run = 0, shown = true, tip = '', hint = '';
-const sfx = Sounds(), prefs = { sound: true, lite: false, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, level: 'easy', first: 'roll', kind: 'cpu', wins: {} };
+const sfx = Sounds(), prefs = { sound: true, lite: false, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, level: 'easy', first: 'roll', kind: 'cpu', len: 'full', wins: {} };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch (_) {}
 const keep = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch (_) {} };
 function apply() { sfx.set(prefs.sound); $('bMute').setAttribute('aria-pressed', prefs.sound); $('lite').checked = prefs.lite; $('calm').checked = prefs.calm; document.body.classList.toggle('calm', prefs.calm); T.settings(prefs.lite, prefs.calm); if (G) render(); }
@@ -801,8 +804,9 @@ function start(mode, first, coach) {
   const seat = first === 'me' ? 0 : first === 'them' ? 1 : null; let note = '', human = seat;
   if (seat === null) { let a, b; do { a = 1 + Math.random() * 6 | 0; b = 1 + Math.random() * 6 | 0; } while (a === b); human = a > b ? 0 : 1; note = mode === 'two' ? '' : `You rolled ${a}, the computer ${b}. `; }
   if (mode === 'two') human = 0;
-  G = { S: E.newGame(Math.random() * 2 ** 32 | 0), mode, human, coach: !!coach, log: [], t0: Date.now(), stats: blank() };
-  shown = mode !== 'two'; log(note + who(0) + (who(0) === 'You' ? ' go' : ' goes') + ' first.');
+  const short = !coach && prefs.len === 'short';
+  G = { S: E.newGame(Math.random() * 2 ** 32 | 0, short), short, mode, human, coach: !!coach, log: [], t0: Date.now(), stats: blank() };
+  shown = mode !== 'two'; log(note + who(0) + (who(0) === 'You' ? ' go' : ' goes') + ' first.'); if (short) log('Short game: 10 market cards go to the box unplayed.');
   T.hoverOff(); save(); step(); if (mode !== 'two') call(who(0) === 'You' ? 'You go first' : 'Computer goes first', note.trim());
   if (mode === 'two') pass();
 }
@@ -957,18 +961,18 @@ function openCards() {
 }
 const live = () => G && G.S.phase !== 'over' && G.log.length > 1;
 function openNew() {
-  const f = document.querySelector('#dNew form'); f.kind.value = prefs.kind; f.level.value = prefs.level; f.first.value = prefs.first; kinds();
+  const f = document.querySelector('#dNew form'); f.kind.value = prefs.kind; f.level.value = prefs.level; f.first.value = prefs.first; f.len.value = prefs.len === 'short' ? 'short' : 'full'; kinds();
   $('warn').hidden = !live(); $('dNew').querySelector('.close').hidden = !G; if (!$('dNew').open) $('dNew').showModal();
 }
 function kinds() { const two = document.querySelector('[name=kind]:checked').value === 'two'; $('fLevel').hidden = $('fFirst').hidden = two; }
-function records() { const n = { easy: 'Easy', normal: 'Medium', hard: 'Hard' }; $('records').innerHTML = Object.entries(n).map(([k, t]) => { const [w, l] = prefs.wins[k] || [0, 0]; return `<dt>${t}</dt><dd>${w + l ? `Won ${w} of ${w + l}` : 'Not played yet'}</dd>`; }).join(''); }
+function records() { const n = { easy: 'Easy', normal: 'Medium', hard: 'Hard' }; $('records').innerHTML = Object.entries(n).map(([k, t]) => { const [w, l] = prefs.wins[k] || [0, 0]; const [sw, sl] = prefs.wins[k + '-short'] || [0, 0]; return `<dt>${t}</dt><dd>${w + l ? `Won ${w} of ${w + l}` : 'Not played yet'}${sw + sl ? `. Short games: won ${sw} of ${sw + sl}` : ''}</dd>`; }).join(''); }
 function record() {
   const S = G.S, r = S.result;
-  return ['The Eightfold Market game record, rules v0.4', LEVEL[G.mode], `Turns: ${S.turn + 1}. Minutes: ${Math.round(((G.t1 || Date.now()) - G.t0) / 60000)}`, `First player: ${who(0)}. Winner: ${r.winner < 0 ? 'shared' : who(r.winner)}`,
+  return ['The Eightfold Market game record, rules v0.4' + (G.short ? ', short game' : ''), LEVEL[G.mode], `Turns: ${S.turn + 1}. Minutes: ${Math.round(((G.t1 || Date.now()) - G.t0) / 60000)}`, `First player: ${who(0)}. Winner: ${r.winner < 0 ? 'shared' : who(r.winner)}`,
     ...[0, 1].map(p => { const s = G.stats[p]; return `${who(p)}: ${r.sc[p]} points, ${r.cards[p]} cards, ${r.kings[p]} Kings, dice ${s.dark} dark and ${s.light} light, ${s.over} bought while outnumbered, ${s.dead} turns without a buy\n  Bought (turn: card): ${s.buys.map(([t, c]) => t + ': ' + label(c)).join(', ')}`; }), 'Notes: '].join('\n');
 }
 function ending() {
-  const r = G.S.result, w = r.winner; if (!G.t1) { G.t1 = Date.now(); if (G.mode !== 'two') { const x = prefs.wins[G.mode] = prefs.wins[G.mode] || [0, 0]; x[w === G.human ? 0 : 1] += w < 0 ? 0 : 1; keep(); } (G.mode === 'two' || w === G.human || w < 0 ? sfx.win : sfx.lose)(); } save();
+  const r = G.S.result, w = r.winner; if (!G.t1) { G.t1 = Date.now(); if (G.mode !== 'two') { const x = prefs.wins[G.mode + (G.short ? '-short' : '')] ||= [0, 0]; x[w === G.human ? 0 : 1] += w < 0 ? 0 : 1; keep(); } (G.mode === 'two' || w === G.human || w < 0 ? sfx.win : sfx.lose)(); } save();
   $('dEndT').textContent = w < 0 ? 'You share the win' : who(w) === 'You' ? 'You win the market!' : who(w) + ' wins the market';
   const row = (t, f) => `<tr><td>${t}</td><td>${f(0)}</td><td>${f(1)}</td></tr>`, s = G.stats, n = (p, k) => E.owned(G.S.pl[p]).filter(c => E.cls(c) === k).length, V = E.RULES.vp;
   $('endB').innerHTML = `<table><tr><th></th><th>${who(0)}</th><th>${who(1)}</th></tr>${row(`Kings, ${V[4]} each`, p => n(p, 4) * V[4])}${row(`Queens, ${V[3]} each`, p => n(p, 3) * V[3])}${row(`Jacks, ${V[2]} each`, p => n(p, 2) * V[2])}${row('<b>Points</b>', p => `<b>${r.sc[p]}</b>`)}${row('Cards in deck', p => r.cards[p])}${row('Dice for trade / to draw', p => s[p].dark + ' / ' + s[p].light)}${row('Turns without a buy', p => s[p].dead)}</table>${r.sc[0] === r.sc[1] ? `<p>Points were level${w < 0 ? ', and so were Kings.' : ', so most Kings wins.'}</p>` : ''}`;
@@ -992,7 +996,7 @@ function boot(hot) {
   $('bRules').onclick = () => { records(); $('dRules').showModal(); $('dRules').scrollTop = 0; };
   $('bCards').onclick = () => G && openCards();
   document.querySelectorAll('[name=kind]').forEach(e => e.onchange = kinds);
-  document.querySelector('#dNew form').onsubmit = e => { e.preventDefault(); const f = e.target; Object.assign(prefs, { kind: f.kind.value, level: f.level.value, first: f.first.value }); keep(); $('dNew').close(); start(prefs.kind === 'two' ? 'two' : prefs.level, prefs.kind === 'two' ? 'roll' : prefs.first); };
+  document.querySelector('#dNew form').onsubmit = e => { e.preventDefault(); const f = e.target; Object.assign(prefs, { kind: f.kind.value, level: f.level.value, first: f.first.value, len: f.len.value }); keep(); $('dNew').close(); start(prefs.kind === 'two' ? 'two' : prefs.level, prefs.kind === 'two' ? 'roll' : prefs.first); };
   $('bLearn').onclick = () => { $('dNew').close(); start('easy', 'me', true); };
   $('bMute').onclick = () => { prefs.sound = !prefs.sound; keep(); apply(); };
   for (const k of ['lite', 'calm']) $(k).onchange = e => { prefs[k] = e.target.checked; keep(); apply(); };
